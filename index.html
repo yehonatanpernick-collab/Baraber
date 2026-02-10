@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Pro Barber</title>
+    <style>
+        :root {
+            --primary: #00f2ea;
+            --bg: #0f0f13;
+            --card: #1c1c24;
+            --text: #ffffff;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        h1 {
+            font-weight: 800;
+            margin-bottom: 5px;
+            background: linear-gradient(45deg, #00f2ea, #ff0055);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 2rem;
+        }
+        p { color: #888; margin-bottom: 20px; font-size: 0.9rem; }
+        
+        /* אזור המצלמה */
+        .camera-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 400px; /* מרובע לאינסטגרם סטייל */
+            background: #000;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid #333;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        /* גלריה */
+        .gallery {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            margin-bottom: 15px;
+        }
+        .gallery img {
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 2px solid var(--primary);
+            box-shadow: 0 4px 10px rgba(0, 242, 234, 0.2);
+        }
+
+        /* כפתורים וקלטים */
+        input, textarea {
+            width: 100%;
+            max-width: 400px;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            background: var(--card);
+            color: #fff;
+            margin-bottom: 10px;
+            font-size: 16px;
+            outline: none;
+        }
+        input:focus, textarea:focus { border-color: var(--primary); }
+
+        .btn {
+            background: var(--primary);
+            color: #000;
+            font-weight: bold;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 50px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            max-width: 400px;
+            transition: transform 0.2s;
+            margin-top: 10px;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+        
+        /* תוצאות */
+        #results {
+            width: 100%;
+            max-width: 600px;
+            background: var(--card);
+            padding: 20px;
+            border-radius: 15px;
+            margin-top: 20px;
+            display: none;
+            text-align: right;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border: 1px solid #333;
+        }
+
+        /* אנימציית טעינה */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+            display: none;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .instructions {
+            font-size: 0.8rem;
+            color: #555;
+            margin-bottom: 20px;
+            background: rgba(255,255,255,0.05);
+            padding: 10px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>AI Pro Barber 💈</h1>
+    <p>ניתוח שיער והתאמת תספורת באמצעות בינה מלאכותית</p>
+
+    <div style="width:100%; max-width:400px;">
+        <input type="password" id="apiKey" placeholder="הכנס כאן את מפתח ה-OpenAI API שלך" />
+        <div class="instructions">🔒 המפתח נשמר בדפדפן שלך בלבד ולא נשלח לשרת חיצוני.</div>
+    </div>
+
+    <div class="camera-container">
+        <video id="video" autoplay playsinline muted></video>
+    </div>
+
+    <div class="gallery" id="gallery"></div>
+
+    <button id="startBtn" class="btn" onclick="startCamera()">📷 הפעל מצלמה</button>
+    <button id="snapBtn" class="btn" onclick="takePhoto()" disabled>צלם תמונה (0/3)</button>
+
+    <div style="width:100%; max-width:400px; margin-top:20px;">
+        <textarea id="notes" rows="3" placeholder="הערות אישיות (למשל: 'אני רוצה להאריך', 'יש לי שיער דליל בצדדים'...)"></textarea>
+    </div>
+
+    <button id="analyzeBtn" class="btn" onclick="analyzeHair()" disabled style="background: linear-gradient(45deg, #00f2ea, #00a8ff); color: white;">✨ נתח והמלץ לי</button>
+
+    <div id="loader" class="loader"></div>
+    <div id="loadingText" style="display:none; color: var(--primary);">מעבד נתונים...</div>
+    
+    <div id="results"></div>
+
+<script>
+    const video = document.getElementById('video');
+    const gallery = document.getElementById('gallery');
+    const snapBtn = document.getElementById('snapBtn');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const loader = document.getElementById('loader');
+    const loadingText = document.getElementById('loadingText');
+    const resultsDiv = document.getElementById('results');
+
+    let photos = [];
+
+    // הפעלת מצלמה (תומך אייפון)
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: "user" }, 
+                audio: false 
+            });
+            video.srcObject = stream;
+            document.getElementById('startBtn').style.display = 'none';
+            snapBtn.disabled = false;
+        } catch (err) {
+            alert("לא ניתן לגשת למצלמה. בבקשה אשר גישה בדפדפן.");
+            console.error(err);
+        }
+    }
+
+    // צילום תמונה
+    function takePhoto() {
+        if (photos.length >= 3) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        photos.push(dataUrl);
+
+        // הוספה לגלריה
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        gallery.appendChild(img);
+
+        snapBtn.innerText = `צלם תמונה (${photos.length}/3)`;
+
+        if (photos.length === 3) {
+            snapBtn.innerText = "✅ צילום הושלם";
+            snapBtn.disabled = true;
+            analyzeBtn.disabled = false;
+        }
+    }
+
+    // שליחה ל-AI
+    async function analyzeHair() {
+        const apiKey = document.getElementById('apiKey').value;
+        const notes = document.getElementById('notes').value;
+
+        if (!apiKey) {
+            alert("חובה להכניס API Key כדי להשתמש במנוע ה-AI.");
+            return;
+        }
+
+        // הצגת טעינה
+        analyzeBtn.style.display = 'none';
+        loader.style.display = 'block';
+        loadingText.style.display = 'block';
+        resultsDiv.style.display = 'none';
+
+        // הכנת התמונות
+        const contentArray = [
+            { 
+                type: "text", 
+                text: `You are an elite expert barber. 
+                TASK: Analyze these 3 photos of my hair.
+                USER NOTES: "${notes}".
+                
+                REQUIREMENTS:
+                1. Identify face shape, hair texture, and growth patterns accurately.
+                2. List EXACTLY 30 distinct hairstyles suitable for me.
+                3. For EACH hairstyle, provide a "Barber Note" - specific technical instructions on how to cut it for MY specific head (e.g., "Fade starting at 3mm due to head shape").
+                4. Be brutally honest and precise. No generic advice.
+                5. Respond in HEBREW.` 
+            }
+        ];
+
+        photos.forEach(photo => {
+            contentArray.push({
+                type: "image_url",
+                image_url: { url: photo }
+            });
+        });
+
+        try {
+            const response = await fetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: "gpt-4o",
+                    messages: [{ role: "user", content: contentArray }],
+                    max_tokens: 3500
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                throw new Error(data.error.message);
+            }
+
+            const aiResponse = data.choices[0].message.content;
+            
+            // עיצוב הטקסט
+            resultsDiv.innerHTML = formatText(aiResponse);
+            resultsDiv.style.display = 'block';
+
+        } catch (error) {
+            alert("שגיאה: " + error.message);
+            analyzeBtn.style.display = 'block';
+        } finally {
+            loader.style.display = 'none';
+            loadingText.style.display = 'none';
+        }
+    }
+
+    function formatText(text) {
+        // המרת סימנים ל-HTML קריא
+        return text
+            .replace(/\*\*(.*?)\*\*/g, '<strong style="color:var(--primary)">$1</strong>')
+            .replace(/###/g, '')
+            .replace(/\n/g, '<br>');
+    }
+</script>
+
+</body>
+</html>
